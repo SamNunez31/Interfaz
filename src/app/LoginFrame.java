@@ -11,6 +11,7 @@ import java.awt.geom.Arc2D;
 import java.awt.geom.Ellipse2D;
 import java.awt.geom.RoundRectangle2D;
 import java.awt.image.BufferedImage;
+import static javax.swing.WindowConstants.EXIT_ON_CLOSE;
 import raven.toast.Notifications;
 
 public class LoginFrame extends JFrame {
@@ -27,6 +28,10 @@ public class LoginFrame extends JFrame {
     private JTextField txtUser;
     private JPasswordField txtPass;
     private boolean isPasswordVisible = false;
+
+    // --- VARIABLES NUEVAS PARA EL LÍMITE DE INTENTOS ---
+    private int intentosFallidos = 0;
+    private static final int MAX_INTENTOS = 3;
 
     public LoginFrame() {
         Notifications.getInstance().setJFrame(this);
@@ -85,23 +90,24 @@ public class LoginFrame extends JFrame {
         background.add(loginCard);
         
         // >>> MAGIA PARA LA TECLA ENTER <<<
-        
-        // 1. Define el botón por defecto de la ventana (Enter global)
         getRootPane().setDefaultButton(btnSignIn);
-        
-        // 2. Si estás en el campo de usuario y das Enter, salta a la contraseña
         txtUser.addActionListener(e -> txtPass.requestFocus());
-        
-        // 3. Si estás en la contraseña y das Enter, ejecuta el login
         txtPass.addActionListener(e -> attemptLogin());
     }
 
+    // --- AQUÍ ESTÁ EL MÉTODO MODIFICADO ---
     private void attemptLogin() {
+        // 1. Verificación inicial: Si ya superó el límite, no hace nada
+        if (intentosFallidos >= MAX_INTENTOS) {
+            Notifications.getInstance().show(Notifications.Type.ERROR, 
+                    Notifications.Location.TOP_RIGHT, "Acceso Bloqueado permanentemente.");
+            return;
+        }
+
         String usuario = txtUser.getText().trim();
-        // Usamos getPassword() por seguridad
         String clave = new String(txtPass.getPassword()).trim();
 
-        // Validación básica: Evitar vacíos o placeholders
+        // Validación básica
         if (usuario.isEmpty() || usuario.equals("Usuario") || 
             clave.isEmpty() || clave.equals("Contraseña")) {
             
@@ -114,28 +120,43 @@ public class LoginFrame extends JFrame {
         UsuarioDAO dao = new UsuarioDAO();
         
         if (dao.autenticar(usuario, clave)) {
-             // 1. Éxito: Notificación visual
+             // ÉXITO: Reiniciar contador
+             intentosFallidos = 0;
              Notifications.getInstance().show(Notifications.Type.SUCCESS, 
                      Notifications.Location.TOP_RIGHT, "Bienvenido al Sistema");
              
-             // 2. Timer para efecto visual suave
+             // Timer para efecto visual suave
              Timer timer = new Timer(800, e -> {
-                 // 3. Abrir el Dashboard
-                 new DashboardFrame().setVisible(true);
-                 // 4. Cerrar Login
+                 new DashboardFrame().setVisible(true); // Descomenta esto cuando tengas el Dashboard
                  this.dispose();
              });
              timer.setRepeats(false); 
              timer.start();
              
         } else {
-             // Fallo: Usuario no existe o clave incorrecta
-             Notifications.getInstance().show(Notifications.Type.ERROR, 
-                     Notifications.Location.TOP_RIGHT, "Credenciales Inválidas o Usuario Inactivo");
+             // FALLO: Incrementar contador
+             intentosFallidos++;
+             int restantes = MAX_INTENTOS - intentosFallidos;
+
+             if (restantes <= 0) {
+                 // BLOQUEO: Se acabaron los intentos
+                 Notifications.getInstance().show(Notifications.Type.ERROR, 
+                         Notifications.Location.TOP_RIGHT, "Límite de intentos excedido.");
+                 
+                 // Deshabilitar campos para que no pueda escribir más
+                 txtUser.setEnabled(false);
+                 txtPass.setEnabled(false);
+                 txtUser.setDisabledTextColor(Color.GRAY);
+                 
+             } else {
+                 // AVISO: Aún quedan intentos
+                 Notifications.getInstance().show(Notifications.Type.ERROR, 
+                         Notifications.Location.TOP_RIGHT, "Credenciales incorrectas. Intentos restantes: " + restantes);
+             }
         }
     }
 
-    // --- MÉTODOS DE UI ---
+    // --- MÉTODOS DE UI (SIN CAMBIOS) ---
     private JPanel createLabelAndInputPanel(String labelText, JPanel inputBox) {
         JPanel wrapper = new JPanel();
         wrapper.setLayout(new BoxLayout(wrapper, BoxLayout.Y_AXIS));
@@ -273,7 +294,7 @@ public class LoginFrame extends JFrame {
     }
 }
 
-// --- CLASES DE DIBUJO ---
+// --- CLASES DE DIBUJO (SIN CAMBIOS) ---
 
 class BackgroundPanel extends JPanel {
     @Override
